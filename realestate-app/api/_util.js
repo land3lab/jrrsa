@@ -1,7 +1,8 @@
 // Shared helpers for data.go.kr (공공데이터포털) proxy functions.
-// The service key lives ONLY here, server-side — never sent to the browser.
-// 환경변수 DATA_GO_KR_KEY 가 있으면 우선 사용한다 (Vercel 프로젝트 설정 → Environment Variables).
-const SERVICE_KEY = process.env.DATA_GO_KR_KEY || "7f6c358454733828dd692a66ac6b5d26c322e39bfee17bc6584fc9330276db1f";
+// The service key lives ONLY in the server environment — never in this file and never sent to the browser.
+// Vercel 프로젝트 설정 → Environment Variables 에 DATA_GO_KR_KEY 를 등록해야 동작한다.
+// (소스에 키를 기본값으로 두지 않는다 — 공개 저장소에 그대로 노출되기 때문)
+const SERVICE_KEY = process.env.DATA_GO_KR_KEY || "";
 
 function decodeEntities(s) {
   if (!s) return s;
@@ -60,6 +61,11 @@ async function fetchOnce(url, timeoutMs) {
 }
 
 async function fetchDataGoKr(baseUrl, params) {
+  // 키가 없으면 data.go.kr에 빈 키로 요청해 모호한 인증 오류를 받는 대신, 원인을 바로 알 수 있게 끝낸다.
+  if (!SERVICE_KEY) {
+    console.error("[data.go.kr] 환경변수 DATA_GO_KR_KEY 가 설정되지 않았습니다 — Vercel 프로젝트 환경변수를 확인하세요.");
+    return { ok: false, status: 500, error: "서버에 공공데이터 키(DATA_GO_KR_KEY)가 설정되지 않았습니다 — Vercel 프로젝트 환경변수를 확인하세요." };
+  }
   const qs = new URLSearchParams({ serviceKey: SERVICE_KEY, ...params });
   const url = `${baseUrl}?${qs.toString()}`;
 

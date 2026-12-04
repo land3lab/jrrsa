@@ -363,6 +363,8 @@ try { if (/(?:^|[?&])embed=1(?:&|$)/.test(location.search)) document.documentEle
    카카오맵 JavaScript 키
    developers.kakao.com → 내 애플리케이션 → 앱 키 → JavaScript 키
    플랫폼 → Web → 사이트 도메인에 https://jrrsa.vercel.app 를 등록해야 지도가 뜹니다.
+   ※ JavaScript 키는 브라우저로 실려 나가는 공개 전제 키(비밀키 아님)입니다. 보호는 카카오 콘솔의
+     "플랫폼 → Web → 사이트 도메인" 등록으로 하므로, 그 도메인 제한이 걸려 있는지 확인하세요.
    ───────────────────────────────────────────── */
 var KAKAO_JS_KEY = "5a8c7839e0ce22e386cc85c386184e43";
 </script>
