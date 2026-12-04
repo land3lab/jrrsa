@@ -77,13 +77,21 @@ function toPnu(a) {
 }
 
 // ── 주소 해석기들
+const isRoadQuery = (q) => /[가-힣0-9]+(로|길)\s*[0-9]+/.test(q) && !/[가-힣]+(동|리|가)\s*(산\s*)?[0-9]+(-[0-9]+)?\s*$/.test(q);
+const lotOf = (q) => { const m = /(산\s*)?([0-9]+)(?:\s*-\s*([0-9]+))?\s*(번지)?\s*$/.exec(q.trim()); return m ? `${m[2]}${m[3] ? "-" + m[3] : ""}` : ""; };
 async function viaVworld(q, key) {
   const base = "https://api.vworld.kr/req/search";
-  for (const category of ["parcel", "road"]) {
+  const order = isRoadQuery(q) ? ["road", "parcel"] : ["parcel", "road"];
+  for (const category of order) {
     const u = `${base}?service=search&request=search&version=2.0&crs=EPSG:4326&size=5&page=1&type=address&category=${category}&format=json&errorformat=json&key=${key}__DOM__&query=${encodeURIComponent(q)}`;
     const j = await vwJson(u, 3000).catch(() => null);
     vwCheck(j, "브이월드 주소검색");
     const items = j?.response?.result?.items || [];
+    // 지번 검색: 입력한 번지와 같은 번지만 (비슷한 번지의 다른 필지를 고르지 않게)
+    const lot = lotOf(q);
+    const hits = category === "parcel" && lot ? items.filter((it) => new RegExp(`(^|[^0-9])${lot.replace("-", "\\-")}$`).test((it.address?.parcel || "").replace(/\s/g, "").replace(/번지$/, ""))) : items.slice();
+    if (category === "parcel" && lot && items.length && !hits.length) continue;
+    items.length = 0; items.push(...hits);
     if (items.length) {
       return items.map((it) => ({
         roadAddress: it.address?.road || "", jibunAddress: it.address?.parcel || "",
@@ -230,12 +238,29 @@ module.exports = async (req, res) => {
       }
       addr = candidates[0];
       if (addr.pnu) Object.assign(addr, fromPnu(addr.pnu));
+      if (!addr.sigunguCd && VW) {
+        // ① 도로명 결과에 딸린 지번 주소로 지번 검색
+        if (addr.jibunAddress) {
+          const again = await viaVworld(addr.jibunAddress, VW).catch(() => []);
+          const hit = again.find((c) => c.pnu);
+          if (hit) { addr.pnu = hit.pnu; Object.assign(addr, fromPnu(hit.pnu)); if (!addr.lat) { addr.lat = hit.lat; addr.lng = hit.lng; } }
+        }
+        // ② 그래도 없으면 좌표가 있는 필지
+        if (!addr.sigunguCd && addr.lat && addr.lng) {
+          const f = await vworldFeature("LP_PA_CBND_BUBUN", `POINT(${addr.lng} ${addr.lat})`, VW).catch(() => []);
+          const pn = f[0]?.properties?.pnu;
+          if (pn) { addr.pnu = pn; Object.assign(addr, fromPnu(pn)); addr._parcel = f[0]; if (!addr.jibunAddress) addr.jibunAddress = f[0].properties.addr || ""; }
+        }
+      }
+      if (!addr.sigunguCd) {
+        return sendJson(res, 200, { ok: false, needPostcode: true, error: "이 주소의 지번(법정동코드)을 찾지 못했습니다. 🔎 주소검색으로 선택하거나 지번 주소로 입력해 주세요." });
+      }
     } else {
       return sendJson(res, 400, { ok: false, error: "q(주소) 또는 법정동코드 또는 좌표가 필요합니다." });
     }
 
     addr.pnu = addr.pnu || toPnu(addr);
-    addr.isSeoul = addr.sigunguCd.startsWith("11");
+    addr.isSeoul = String(addr.sigunguCd || "").startsWith("11");
 
     // 건축HUB + 필지/용도지역 병렬
     const parcelP = (async () => {

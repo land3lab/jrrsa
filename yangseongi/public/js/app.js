@@ -1113,7 +1113,8 @@ function applyLookup(j, params, keepLegal) {
   P.isSample = false;
   S.P = P;
   if (!t && !keepLegal) {
-    toast(((j.warnings || [])[0] || "건축물대장을 찾지 못했습니다.") + " 대장을 첨부하거나 값을 입력하세요.");
+    const where = a.jibunAddress || a.roadAddress || "이 필지";
+    toast(((j.warnings || [])[0] || `${where}에서 건축물대장을 찾지 못했습니다 (집합건물이거나 대장 미등재일 수 있음).`) + " 주소(지번)를 확인하거나 대장을 첨부하세요.");
     S.P = P; render();
     setTimeout(() => openSheet("register"), 400);
     return;
@@ -1322,6 +1323,10 @@ function setupGuide() {
   g.hidden = false;
   g.querySelector("[data-x]").onclick = () => { g.hidden = true; localStorage.setItem("ysg.guide.hidden", "1"); };
 }
+
+// 예전 주소로 열린 경우(설치 앱·저장된 화면 포함) 공식 주소로 옮긴다
+const OLD_HOSTS = ["jrrsa-yangseongi.vercel.app", "yangseongi.vercel.app"];
+if (OLD_HOSTS.includes(location.host)) location.replace("https://yangseongi.land3lab.com" + location.pathname + location.search + location.hash);
 
 async function init() {
   $("#lawDate").textContent = LAW_CHECKED_AT;
